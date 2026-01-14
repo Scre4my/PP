@@ -26,13 +26,79 @@ import { SuperAdminLayout } from "@/pages/superadmin/layout";
 import SuperAdminDashboard from "@/pages/superadmin/dashboard";
 import SuperAdminStores from "@/pages/superadmin/stores";
 import type { Product, Category } from "@shared/schema";
+import LoginPage from ".//.//pages/LoginPage";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
 
-const mockCategories: Category[] = [
-  { id: "cat-1", name: "Электроника", storeId: "store-1", parentId: null },
-  { id: "cat-2", name: "Одежда", storeId: "store-1", parentId: null },
-  { id: "cat-3", name: "Дом и сад", storeId: "store-1", parentId: null },
-  { id: "cat-4", name: "Спорт", storeId: "store-1", parentId: null },
-];
+async function loadCategories(): Promise<Category[]> {
+    console.log("loadCategories called");
+  const token = localStorage.getItem("token");
+
+  const response = await fetch(
+    "http://213.171.7.121:8081/api/v1/categories",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to load categories");
+  }
+
+  const data: {
+    id: number;
+    name: string;
+    authorId: number;
+    catalogId: number;
+  }[] = await response.json();
+
+  // маппинг API → frontend
+  return data.map((item) => ({
+    id: String(item.id),
+    name: item.name,
+    storeId: String(item.catalogId),
+    parentId: null,
+  }));
+}
+async function loadStores(): Promise<Category[]> {
+    console.log("loadCategories called");
+  const token = localStorage.getItem("token");
+
+  const response = await fetch(
+    "http://213.171.7.121:8081/api/v1/shops",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to load categories");
+  }
+
+  const data: {
+    id: number;
+    name: string;
+    authorId: number;
+    description: string;
+  }[] = await response.json();
+
+  // маппинг API → frontend
+  return data.map((item) => ({
+    id: String(item.id),
+    name: item.name,
+    storeId: String(item.id),
+    parentId: null,
+  }));
+}
+// const mockCategories: Category[] = [
+//   { id: "cat-1", name: "Электроника", storeId: "store-1", parentId: null },
+//   { id: "cat-2", name: "Одежда", storeId: "store-1", parentId: null },
+//   { id: "cat-3", name: "Дом и сад", storeId: "store-1", parentId: null },
+//   { id: "cat-4", name: "Спорт", storeId: "store-1", parentId: null },
+// ];
 
 const mockProducts: Product[] = [
   {
@@ -190,29 +256,33 @@ const mockStores = [
 
 function DataInitializer({ children }: { children: React.ReactNode }) {
   const dispatch = useAppDispatch();
-  const products = useAppSelector((state) => state.products.items);
-  const categories = useAppSelector((state) => state.categories.items);
-  const stores = useAppSelector((state) => state.stores.items);
+  const products = useAppSelector((s) => s.products.items);
+  const categories = useAppSelector((s) => s.categories.items);
+  const stores = useAppSelector((s) => s.stores.items);
 
   useEffect(() => {
-    const isFirstLoad = products.length === 0 && categories.length === 0 && stores.length === 0;
-    
-    if (isFirstLoad) {
+    if (products.length === 0) {
       dispatch(setProducts(mockProducts));
-      dispatch(setCategories(mockCategories));
-      dispatch(setStores(mockStores));
-      dispatch(setOrders([]));
     }
-    
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js')
-        .then((registration) => {
-          console.log('SW registered:', registration.scope);
-        })
-        .catch((error) => {
-          console.log('SW registration failed:', error);
+
+    if (stores.length === 0) {
+      loadStores()
+        .then((stores) => dispatch(setCategories(stores)))
+        .catch((err) => {
+          console.error("Stores error:", err);
+        });
+      dispatch(setStores(stores));
+    }
+
+    if (categories.length=== 0) {
+      loadCategories()
+        .then((cats) => dispatch(setCategories(cats)))
+        .catch((err) => {
+          console.error("Categories error:", err);
         });
     }
+
+    dispatch(setOrders([]));
   }, [dispatch, products.length, categories.length, stores.length]);
 
   return <>{children}</>;
@@ -221,44 +291,26 @@ function DataInitializer({ children }: { children: React.ReactNode }) {
 function Router() {
   return (
     <Switch>
+      <Route path="/login" component={LoginPage} />
+
       <Route path="/" component={HomePage} />
       <Route path="/shop" component={ShopPage} />
       <Route path="/shop/product/:id" component={ProductPage} />
       <Route path="/checkout" component={CheckoutPage} />
-      <Route path="/account" component={AccountPage} />
-      
-      <Route path="/admin">
+
+      <ProtectedRoute path="/account">
+        <AccountPage />
+      </ProtectedRoute>
+
+      <ProtectedRoute path="/admin" roles={["admin"]}>
         <AdminLayout>
           <AdminDashboard />
         </AdminLayout>
-      </Route>
-      <Route path="/admin/products">
-        <AdminLayout>
-          <AdminProducts />
-        </AdminLayout>
-      </Route>
-      <Route path="/admin/categories">
-        <AdminLayout>
-          <AdminCategories />
-        </AdminLayout>
-      </Route>
-      <Route path="/admin/orders">
-        <AdminLayout>
-          <AdminOrders />
-        </AdminLayout>
-      </Route>
-      
-      <Route path="/superadmin">
-        <SuperAdminLayout>
+      </ProtectedRoute>
+      <SuperAdminLayout>
           <SuperAdminDashboard />
         </SuperAdminLayout>
-      </Route>
-      <Route path="/superadmin/stores">
-        <SuperAdminLayout>
-          <SuperAdminStores />
-        </SuperAdminLayout>
-      </Route>
-      
+
       <Route component={NotFound} />
     </Switch>
   );

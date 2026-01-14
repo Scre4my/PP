@@ -92,4 +92,4 @@ export interface CartItem {
 
 export type OrderStatus = "new" | "processing" | "shipped" | "completed" | "cancelled";
 export type StoreStatus = "active" | "blocked" | "pending";
-export type UserRole = "customer" | "store_admin" | "super_admin";
+export type UserRole = "customer" | "admin" | "superadmin";
